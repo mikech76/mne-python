@@ -22,9 +22,33 @@ initGPU().then((g) => {
   el("device").textContent = g ? `GPU: ${g.adapter}` : "GPU: not available, CPU path";
 });
 
+let getBuffer = null;      // () => Promise<ArrayBuffer>, for a file or the sample
+let sourceName = "";
+
+el("sample").onclick = async () => {
+  el("sample").disabled = true;
+  setStatus("loading sample…");
+  try {
+    const response = await fetch("samples/demo.edf");
+    if (!response.ok) throw new Error(`sample not found (${response.status})`);
+    const buffer = await response.arrayBuffer();
+    getBuffer = async () => buffer;
+    sourceName = "demo.edf (sample)";
+    el("fileName").textContent = `${sourceName} — 8 channels, 20 s, 250 Hz`;
+    el("run").disabled = false;
+    setStatus("");
+  } catch (error) {
+    setStatus(`error: ${error.message}`);
+  } finally {
+    el("sample").disabled = false;
+  }
+};
+
 el("file").onchange = (event) => {
   const file = event.target.files[0];
   if (!file) return;
+  getBuffer = () => file.arrayBuffer();
+  sourceName = file.name;
   el("fileName").textContent = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
   el("run").disabled = false;
   l2("noFile");
@@ -40,12 +64,11 @@ function l2(key) {
 }
 
 el("run").onclick = async () => {
-  const file = el("file").files[0];
-  if (!file) return;
+  if (!getBuffer) return;
   el("run").disabled = true;
   const t0 = performance.now();
   try {
-    const buffer = await file.arrayBuffer();
+    const buffer = await getBuffer();
     const meta = parseEdf(buffer);
     state.meta = meta;
     state.buffer = buffer;
@@ -117,7 +140,7 @@ el("download").onclick = () => {
   const blob = new Blob([out.buffer], { type: "application/octet-stream" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `clean_f32_${state.clean.length}x${n}_${state.sfreq}Hz.bin`;
+  a.download = `${sourceName.replace(/[^\w.-]+/g, "_")}_clean.f32`;
   a.click();
   URL.revokeObjectURL(a.href);
 };
