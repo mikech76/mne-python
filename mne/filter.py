@@ -1852,7 +1852,9 @@ def notch_filter(
     .. footbibliography::
     """
     x = _check_filterable(x, "notch filtered", "notch_filter")
-    iir_params, method = _check_method(method, iir_params, ["spectrum_fit"])
+    iir_params, method = _check_method(
+        method, iir_params, ["spectrum_fit", "regression"]
+    )
 
     if freqs is not None:
         freqs = np.atleast_1d(freqs)
@@ -1897,6 +1899,8 @@ def notch_filter(
             fir_design,
             pad=pad,
         )
+    elif method == "regression":
+        xf = _regression_notch(x, Fs, freqs, picks, copy)
     elif method == "spectrum_fit":
         xf = _mt_spectrum_proc(
             x,
@@ -3558,3 +3562,128 @@ def _iir_pad_apply_unpad(x, *, func, padlen, padtype, **kwargs):
     if x_out.shape != x.shape:  # unpadding leaves a view that cannot be reshaped
         x_out = np.ascontiguousarray(x_out)
     return x_out.reshape(x.shape, copy=False)
+
+
+def _hann_cola(n_times):
+    """Return a periodic Hann window; it sums to one at 50 % overlap."""
+    return 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(n_times) / n_times)
+
+
+def _sinusoid_basis(n_times, sfreq, freqs):
+    """Return a (n_times, 1 + 2 * len(freqs)) basis of offset, cosines, sines."""
+    t = np.arange(n_times) / float(sfreq)
+    cols = [np.ones(n_times)]
+    for freq in freqs:
+        phase = 2.0 * np.pi * freq * t
+        cols.append(np.cos(phase))
+        cols.append(np.sin(phase))
+    return np.column_stack(cols)
+
+
+def _estimate_line_freq(segments, sfreq, nominal, harmonics, tolerance, n_fft):
+    """Estimate the true line frequency near ``nominal``.
+
+    The line noise is common to all channels, so the channel mean is used. A
+    coarse estimate comes from the zero-padded spectrum; it is refined with
+    Gauss-Newton iterations on the residual of the same sinusoid model, which
+    converges to the exact frequency for a clean tone.
+    """
+    y = np.asarray(segments, dtype=float).mean(axis=0)
+    y = (y - y.mean()) * np.hanning(y.size)
+    power = np.abs(np.fft.rfft(y, n_fft)) ** 2
+    df = float(sfreq) / n_fft
+    deltas = np.linspace(-float(tolerance), float(tolerance), 41)
+    score = np.zeros(deltas.size)
+    for k in harmonics:
+        idx = np.round((nominal + deltas) * k / df).astype(int)
+        ok = (idx > 0) & (idx < power.size - 1)
+        score[ok] += power[idx[ok] - 1] + power[idx[ok]] + power[idx[ok] + 1]
+    if not np.any(score > 0):
+        return float(nominal)
+    freq = float(nominal + deltas[int(np.argmax(score))])
+
+    t = np.arange(y.size) / float(sfreq)
+    for _ in range(3):
+        cols = [np.ones(y.size)]
+        for k in harmonics:
+            phase = 2.0 * np.pi * k * freq * t
+            cols.append(np.cos(phase))
+            cols.append(np.sin(phase))
+        basis = np.column_stack(cols)
+        coef, *_ = np.linalg.lstsq(basis, y, rcond=None)
+        grad = np.zeros(y.size)
+        idx = 1
+        for k in harmonics:
+            a, b = coef[idx], coef[idx + 1]
+            idx += 2
+            phase = 2.0 * np.pi * k * freq * t
+            grad += k * 2.0 * np.pi * t * (-a * np.sin(phase) + b * np.cos(phase))
+        denom = float(np.dot(grad, grad))
+        if denom <= 0:
+            break
+        step = float(np.dot(y - basis @ coef, grad)) / denom
+        step = float(np.clip(step, -0.25 * tolerance, 0.25 * tolerance))
+        freq += step
+        if abs(step) < 1e-7:
+            break
+    return freq
+
+
+def _regression_notch(
+    x,
+    sfreq,
+    freqs,
+    picks,
+    copy,
+    window_length=2.5,
+    overlap=0.5,
+    freq_tolerance=0.1,
+    n_harmonics=1,
+):
+    """Remove line-noise sinusoids by local least-squares regression.
+
+    The data are split into overlapping windows. In each window the line
+    frequency and its harmonics are fitted (offset, cosine, sine) by least
+    squares across all picked channels at once, and the fitted sinusoids are
+    subtracted. Windows are combined with a Hann taper (overlap-add), so the
+    subtraction follows slow drifts of the line frequency without touching
+    neighbouring frequencies.
+    """
+    x, orig_shape, picks = _prep_for_filtering(x, copy, picks)
+    n_times = x.shape[-1]
+    if n_times < 2 or not len(picks):
+        return x.reshape(orig_shape)
+    freqs = np.atleast_1d(np.asarray(freqs, dtype=float))
+    n_win = int(round(float(window_length) * float(sfreq)))
+    n_win = max(2, min(n_win, n_times))
+    hop = max(1, int(round(n_win * (1.0 - float(overlap)))))
+    starts = np.arange(0, max(1, n_times - n_win + 1), hop)
+    if n_times > n_win and starts[-1] != n_times - n_win:
+        starts = np.append(starts, n_times - n_win)
+
+    taper = _hann_cola(n_win)
+    weights = np.zeros(n_times)
+    for start in starts:
+        weights[start:start + n_win] += taper
+    weights[weights == 0] = 1.0
+
+    harmonics = np.arange(1, int(n_harmonics) + 1)
+    n_fft = int(2 ** np.ceil(np.log2(max(8, 8 * n_win))))
+    data = x[picks]
+    clean = np.zeros_like(data)
+    for start in starts:
+        stop = start + n_win
+        seg = data[:, start:stop]
+        est = np.array([
+            _estimate_line_freq(seg, sfreq, f, harmonics, freq_tolerance, n_fft)
+            for f in freqs
+        ])
+        use = np.concatenate([k * est for k in harmonics])
+        use = use[(use > 0) & (use < sfreq / 2.0)]
+        if not use.size:
+            continue
+        basis = _sinusoid_basis(n_win, sfreq, use)
+        coef, *_ = np.linalg.lstsq(basis, seg.T, rcond=None)
+        clean[:, start:stop] += (seg - (basis @ coef).T) * taper
+    x[picks] = clean / weights
+    return x.reshape(orig_shape)

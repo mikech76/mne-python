@@ -338,6 +338,8 @@ line_freqs = tuple(range(60, 241, 60))
         ("spectrum_fit", "auto", None, 2, 0.04),  # lines between FFT bins
         ("spectrum_fit", "auto", None, 2, 0.37),
         ("spectrum_fit", "auto", line_freqs, 1, 0.04),
+        ("regression", "auto", line_freqs, 1, 0),
+        ("regression", "auto", line_freqs, 1, 0.04),
         ("fft", "auto", line_freqs, 1, 0),
         ("fft", 8192, line_freqs, 1, 0),
     ],
@@ -387,7 +389,7 @@ def test_notch_filters(method, filter_length, line_freq, tol, offset):
     assert_array_less(resid, 0.1)
     # and other frequencies should be mostly untouched (FIR removes a band)
     err = np.sqrt(np.mean((b - noise) ** 2))
-    assert err < (0.1 if method == "spectrum_fit" else 0.2), err
+    assert err < (0.1 if method in ("spectrum_fit", "regression") else 0.2), err
 
 
 @resample_method_parametrize
@@ -1195,3 +1197,25 @@ def test_filter_too_short_error_reports_correct_transition(raw):
     # report 1.00 Hz (the requested l_trans_bandwidth), not half that.
     with pytest.raises(ValueError, match="1.00 Hz transition band"):
         raw.filter(l_freq=10, h_freq=None, l_trans_bandwidth=1.0, filter_length="11ms")
+
+def test_notch_regression_keeps_neighbour():
+    """Test that the regression notch removes the line but keeps nearby signal."""
+    rng = np.random.default_rng(0)
+    sfreq = 250.0
+    n_times = int(sfreq * 60)
+    t = np.arange(n_times) / sfreq
+    phase = rng.uniform(0, 2 * np.pi, size=(4, 1))
+    line = 5e-6 * np.sin(2 * np.pi * 60.05 * t)
+    tone = 5e-6 * np.sin(2 * np.pi * 59.4 * t + phase)
+    x = rng.standard_normal((4, n_times)) * 20e-6 + line + tone
+    y = notch_filter(x, sfreq, [60.0], method="regression", verbose=False)
+
+    def amplitude(z, freq):
+        proj = z @ np.exp(-2j * np.pi * freq * t) / n_times
+        return np.mean(np.abs(proj))
+
+    # the line is gone ...
+    assert amplitude(y, 60.05) < 0.05 * amplitude(x, 60.05)
+    # ... and the tone 0.65 Hz away is still there
+    ratio = amplitude(y, 59.4) / amplitude(x, 59.4)
+    assert 0.9 < ratio < 1.1, ratio
