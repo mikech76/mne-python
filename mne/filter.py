@@ -3635,7 +3635,7 @@ def _regression_notch(
     freqs,
     picks,
     copy,
-    window_length=2.5,
+    window_length=5.0,
     overlap=0.5,
     freq_tolerance=0.1,
     n_harmonics=1,
