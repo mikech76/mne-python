@@ -3684,6 +3684,8 @@ def _regression_notch(
             continue
         basis = _sinusoid_basis(n_win, sfreq, use)
         coef, *_ = np.linalg.lstsq(basis, seg.T, rcond=None)
+        # the offset is fitted but not subtracted: only the sinusoids are
+        coef[0] = 0.0
         clean[:, start:stop] += (seg - (basis @ coef).T) * taper
     x[picks] = clean / weights
     return x.reshape(orig_shape)
