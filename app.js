@@ -506,24 +506,26 @@ el("share").onclick = async () => {
     setStatus("shareLocal");
     return;
   }
+  // copy first: the link is then safe even if the share sheet is cancelled,
+  // and on a desktop there is usually no sheet at all
+  let copied = false;
   try {
     await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch {
+    /* clipboard may be blocked: the prompt below is the fallback */
+  }
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: document.title, url });
+    } catch {
+      /* cancelled: the clipboard already has the link */
+    }
+  }
+  if (copied) {
     setStatus("shareCopied");
-  } catch {
+  } else {
     window.prompt(t("sharePrompt"), url);
-  }
-};
-
-el("shareSheet").onclick = async () => {
-  const url = shareUrl();
-  if (!url) {
-    setStatus("shareLocal");
-    return;
-  }
-  try {
-    await navigator.share({ title: document.title, url });
-  } catch {
-    /* cancelled: nothing to do */
   }
 };
 
@@ -635,7 +637,6 @@ function linePower(signal, sfreq, f) {
 
 renderStatic();
 applyUrlOptions();
-if (typeof navigator.share === "function") el("shareSheet").hidden = false;
 
 if (urlConfig.file) {
   el("urlInput").value = urlConfig.file;
