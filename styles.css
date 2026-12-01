@@ -44,3 +44,13 @@ button:last-child { margin-left: 0; }
 .stats b { font-size: 17px; font-variant-numeric: tabular-nums; }
 canvas { width: 100%; display: block; background: #fbfcfd; border-radius: 8px; }
 .note { color: var(--muted); font-size: 13px; padding-bottom: 30px; }
+
+/* profiler */
+.profile { margin-top: 18px; }
+.profile summary { cursor: pointer; color: var(--fg); opacity: .8; }
+.profile table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.profile th, .profile td { text-align: left; padding: 3px 8px; border-bottom: 1px solid rgba(128,128,128,.25); }
+.profile th:nth-child(2), .profile td:nth-child(2),
+.profile th:nth-child(3), .profile td:nth-child(3) { text-align: right; }
+.profile tr.sum td { font-weight: 600; border-top: 1px solid rgba(128,128,128,.5); }
+.muted { opacity: .7; font-size: 13px; margin: 6px 0 0; }

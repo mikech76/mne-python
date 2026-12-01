@@ -42,10 +42,18 @@
     <h2 data-i18n="signal">Signal</h2>
     <canvas id="signal" height="180"></canvas>
     <button id="download" data-i18n="download">Download cleaned</button>
+    <details id="profileBox" class="profile" hidden>
+      <summary>profile</summary>
+      <p class="muted" id="profileNote"></p>
+      <table>
+        <thead><tr><th>stage</th><th>ms</th><th>share</th></tr></thead>
+        <tbody id="profile"></tbody>
+      </table>
+    </details>
   </section>
 
   <p class="note" data-i18n="note"></p>
 </main>
-<script type="module" src="app.js"></script>
+<script type="module" src="dist/app.js"></script>
 </body>
 </html>
