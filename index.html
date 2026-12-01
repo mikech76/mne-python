@@ -13,6 +13,7 @@
     <p class="sub" data-i18n="sub"></p>
     <div class="bar">
       <span id="device" class="pill">GPU: —</span>
+      <span id="theme" class="pill theme" title="theme">◐</span>
       <span id="lang" class="pill lang">EN</span>
     </div>
   </div>
@@ -20,11 +21,19 @@
 
 <main class="wrap">
   <section class="card">
+    <div class="picker">
+      <select id="sampleSelect" aria-label="samples"></select>
+      <button id="sampleLoad" data-i18n="load">Load</button>
+    </div>
+    <div class="picker">
+      <input id="urlInput" type="url" spellcheck="false"
+             placeholder="https://…/recording.edf">
+      <button id="urlLoad" data-i18n="loadUrl">Load URL</button>
+    </div>
     <label class="file">
       <input id="file" type="file" accept=".edf,.EDF">
       <span id="fileName" data-i18n="noFile">No file selected</span>
     </label>
-    <button id="sample" data-i18n="sample">Try the sample recording</button>
     <button id="run" disabled data-i18n="run">Run</button>
     <p id="status" class="status"></p>
   </section>

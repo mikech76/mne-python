@@ -1,0 +1,62 @@
+[
+  {
+    "id": "demo",
+    "name": "demo.edf",
+    "url": "samples/demo.edf",
+    "bytes": 82304,
+    "channels": 8,
+    "seconds": 20,
+    "sfreq": 250,
+    "source": "NumFast, synthetic",
+    "license": "CC0",
+    "note": { "en": "small synthetic recording with 50 Hz line noise", "ru": "небольшая синтетическая запись с наводкой 50 Гц" }
+  },
+  {
+    "id": "long",
+    "name": "long.edf",
+    "url": "samples/long.edf",
+    "bytes": 9608448,
+    "channels": 32,
+    "seconds": 600,
+    "sfreq": 250,
+    "source": "NumFast, synthetic",
+    "license": "CC0",
+    "note": { "en": "ten minutes, 32 channels: long enough to prefer the GPU", "ru": "десять минут, 32 канала: достаточно длинная, чтобы выиграл GPU" }
+  },
+  {
+    "id": "mne-test",
+    "name": "mne test.edf",
+    "url": "https://raw.githubusercontent.com/mne-tools/mne-python/main/mne/io/edf/tests/data/test.edf",
+    "bytes": 896256,
+    "channels": 139,
+    "seconds": 6,
+    "sfreq": 512,
+    "source": "mne-python test data",
+    "license": "BSD-3-Clause",
+    "note": { "en": "many channels, short recording", "ru": "много каналов, короткая запись" }
+  },
+  {
+    "id": "mne-stim",
+    "name": "mne test_stim_channel.edf",
+    "url": "https://raw.githubusercontent.com/mne-tools/mne-python/main/mne/io/edf/tests/data/test_stim_channel.edf",
+    "bytes": 789680,
+    "channels": 3,
+    "seconds": 600,
+    "sfreq": 200,
+    "source": "mne-python test data",
+    "license": "BSD-3-Clause",
+    "note": { "en": "ten minutes, three channels", "ru": "десять минут, три канала" }
+  },
+  {
+    "id": "mne-stim2",
+    "name": "mne test_edf_stim_channel.edf",
+    "url": "https://raw.githubusercontent.com/mne-tools/mne-python/main/mne/io/edf/tests/data/test_edf_stim_channel.edf",
+    "bytes": 68056,
+    "channels": 25,
+    "seconds": 10,
+    "sfreq": 128,
+    "source": "mne-python test data",
+    "license": "BSD-3-Clause",
+    "note": { "en": "low sampling rate, short recording", "ru": "низкая частота дискретизации, короткая запись" }
+  }
+]

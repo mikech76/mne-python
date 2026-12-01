@@ -11,6 +11,27 @@ const MAX_SECONDS = 2 * 3600;
 // ?path=cpu|gpu forces the path; otherwise a short benchmark decides
 const forced = new URLSearchParams(location.search).get("path");
 
+const THEME_KEY = "demo-theme";
+function pickTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === "dark" || saved === "light") return saved;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem(THEME_KEY, theme);
+  el("theme").textContent = theme === "dark" ? "☀" : "◐";
+}
+let theme = pickTheme();
+applyTheme(theme);
+el("theme").onclick = () => {
+  theme = theme === "dark" ? "light" : "dark";
+  applyTheme(theme);
+  if (state.clean) redraw();
+};
+
 let lang = pickLang();
 apply(lang);
 el("lang").textContent = lang.toUpperCase();
@@ -32,22 +53,93 @@ const gpuReady = initGPU().then((g) => {
 let getBuffer = null; // () => Promise<ArrayBuffer>, for a file or the sample
 let sourceName = "";
 
-el("sample").onclick = async () => {
-  el("sample").disabled = true;
-  setStatus("loading sample…");
+let catalog = [];
+
+function fmtBytes(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)} kB`;
+  return `${n} B`;
+}
+
+function sampleLabel(entry) {
+  return `${entry.name} — ${entry.channels} ch · ${entry.seconds} s · ${entry.sfreq} Hz · ${fmtBytes(entry.bytes)}`;
+}
+
+fetch("samples/catalog.json")
+  .then((response) => response.json())
+  .then((list) => {
+    catalog = list;
+    const select = el("sampleSelect");
+    select.innerHTML = "";
+    for (const entry of list) {
+      const option = document.createElement("option");
+      option.value = entry.id;
+      option.textContent = sampleLabel(entry);
+      option.title = entry.source + " · " + entry.license;
+      select.append(option);
+    }
+  })
+  .catch(() => {
+    el("sampleSelect").innerHTML = "<option value=''>catalog unavailable</option>";
+  });
+
+async function fetchWithProgress(url, label) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const total = Number(response.headers.get("content-length")) || 0;
+  if (!response.body) return response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    setStatus(total ? `${label}… ${Math.round((100 * got) / total)} %` : `${label}… ${fmtBytes(got)}`);
+  }
+  const out = new Uint8Array(got);
+  let pos = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, pos);
+    pos += chunk.length;
+  }
+  return out.buffer;
+}
+
+async function useBuffer(buffer, label) {
+  getBuffer = async () => buffer;
+  sourceName = label;
+  el("fileName").textContent = label;
+  el("run").disabled = false;
+  setStatus("");
+}
+
+el("sampleLoad").onclick = async () => {
+  const entry = catalog.find((item) => item.id === el("sampleSelect").value);
+  if (!entry) return;
+  el("sampleLoad").disabled = true;
   try {
-    const response = await fetch("samples/demo.edf");
-    if (!response.ok) throw new Error(`sample not found (${response.status})`);
-    const buffer = await response.arrayBuffer();
-    getBuffer = async () => buffer;
-    sourceName = "demo.edf (sample)";
-    el("fileName").textContent = `${sourceName} — 8 channels, 20 s, 250 Hz`;
-    el("run").disabled = false;
-    setStatus("");
+    const buffer = await fetchWithProgress(entry.url, "loading");
+    await useBuffer(buffer, `${entry.name} — ${entry.channels} ch, ${entry.seconds} s, ${entry.sfreq} Hz`);
   } catch (error) {
     setStatus(`error: ${error.message}`);
   } finally {
-    el("sample").disabled = false;
+    el("sampleLoad").disabled = false;
+  }
+};
+
+el("urlLoad").onclick = async () => {
+  const url = el("urlInput").value.trim();
+  if (!url) return;
+  el("urlLoad").disabled = true;
+  try {
+    const buffer = await fetchWithProgress(url, "loading");
+    await useBuffer(buffer, url.split("/").pop() || "recording.edf");
+  } catch (error) {
+    setStatus(`error: ${error.message} (the server must allow cross-origin requests)`);
+  } finally {
+    el("urlLoad").disabled = false;
   }
 };
 
@@ -86,7 +178,9 @@ function renderProfile(stages, note) {
     const ms = document.createElement("td");
     ms.textContent = stage.ms.toFixed(1);
     const share = document.createElement("td");
-    share.textContent = `${((100 * stage.ms) / total).toFixed(0)} %`;
+    const pct = (100 * stage.ms) / total;
+    share.textContent = `${pct.toFixed(0)} %`;
+    tr.style.setProperty("--share", `${pct.toFixed(1)}%`);
     tr.append(name, ms, share);
     body.append(tr);
   }
@@ -135,10 +229,8 @@ async function choosePath(channels, sfreq, line) {
   if (!gpu) return { path: "cpu", why: "no gpu", initMs };
   if (forced === "gpu") return { path: "gpu", why: "forced", initMs };
 
-  // a short file is faster on the CPU anyway: the benchmark would cost more
-  // than the work it is trying to save
-  const duration = channels[0].length / sfreq;
-  if (duration < 120) return { path: "cpu", why: "short file", initMs };
+  // the benchmark itself costs time, so only run it when the file is long
+  // enough for the difference to matter
   const probe = Math.min(channels[0].length, Math.round(sfreq * 120));
 
   const slice = channels.map((ch) => ch.subarray(0, probe));
@@ -187,6 +279,7 @@ el("run").onclick = async () => {
     const nTimes = channels[0].length;
     const line = detectLine(channels[0], meta.samplingRate);
     state.line = line;
+    state.before = channels[0];
 
     setStatus(`choosing path…`);
     await new Promise((r) => setTimeout(r, 0));
@@ -251,6 +344,14 @@ el("download").onclick = () => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+
+function redraw() {
+  const meta = state.meta;
+  if (!meta || !state.clean || !state.before) return;
+  const excerpt = Math.min(state.before.length, Math.round(2 * meta.samplingRate));
+  drawSpectrum(el("spectrum"), state.before, state.clean[0], meta.samplingRate, state.line);
+  drawSignal(el("signal"), state.before.subarray(0, excerpt), state.clean[0].subarray(0, excerpt));
+}
 
 function detectLine(signal, sfreq) {
   const power = (f) => {
