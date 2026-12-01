@@ -96,3 +96,6 @@ canvas { width: 100%; display: block; background: var(--canvas); border-radius: 
 
 .atten { font-variant-numeric: tabular-nums; margin: 14px 0 0; }
 .hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+
+.sub.small { font-size: 13px; margin-top: 10px; }
+.sub a, .hint a { color: var(--accent); }
