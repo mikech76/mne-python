@@ -344,9 +344,11 @@ el("run").onclick = async () => {
     renderCharts();
     const db = 10 * Math.log10(before / Math.max(after, 1e-300));
     const removed = 100 * (1 - after / Math.max(before, 1e-300));
+    const weak = removed < 50;
     el("atten").textContent =
       `line power ${before.toExponential(2)} → ${after.toExponential(2)} · ` +
-      `${db.toFixed(1)} dB · ${removed.toFixed(removed > 99.9 ? 2 : 1)} % removed`;
+      `${db.toFixed(1)} dB · ${removed.toFixed(removed > 99.9 ? 2 : 1)} % removed` +
+      (weak ? ` · little line noise found at ${line} Hz, so there is not much to remove` : "");
     lap("charts");
     renderProfile(stages, `${choice.path}, ${(nTimes / meta.samplingRate).toFixed(1)} MB input`);
     el("results").hidden = false;
