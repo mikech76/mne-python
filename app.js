@@ -1,5 +1,5 @@
 import { parseEdf, readRecords } from "./lib/edf.js";
-import { notchRegression, notchRegressionGPU } from "./lib/notch.js";
+import { notchRegressionChunked, notchRegressionGPU } from "./lib/notch.js";
 import { initGPU, makeRunnerSuite } from "./lib/gpu.js";
 import { createChart, spectrumDb } from "./lib/chart.js";
 import { apply, pickLang, translate } from "./lib/i18n.js";
@@ -59,7 +59,8 @@ el("theme").onclick = () => {
 };
 
 function syncModeSelect() {
-  el("mode").value = mode;
+  const input = document.querySelector(`input[name="mode"][value="${mode}"]`);
+  if (input) input.checked = true;
 }
 
 function renderStatic() {
@@ -78,10 +79,11 @@ el("lang").onclick = () => {
   renderStatic();
 };
 
-el("mode").onchange = () => {
-  mode = el("mode").value;
+el("mode").addEventListener("change", (event) => {
+  if (event.target.name !== "mode") return;
+  mode = event.target.value;
   localStorage.setItem(MODE_KEY, mode);
-};
+});
 
 let gpu = null;
 const gpuReady = initGPU().then((g) => {
@@ -373,7 +375,10 @@ el("run").onclick = async () => {
         yield: () => new Promise((r) => setTimeout(r, 0)),
       });
     } else {
-      clean = notchRegression(channels, meta.samplingRate, line, { onProgress, precision: choice.precision });
+      clean = await notchRegressionChunked(channels, meta.samplingRate, line, {
+        onProgress,
+        precision: choice.precision,
+      });
       lap("stageCpuFilter");
     }
     const seconds = (performance.now() - t0) / 1000;

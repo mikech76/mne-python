@@ -110,3 +110,9 @@ canvas { width: 100%; display: block; background: var(--canvas); border-radius: 
 .legend .swatch.after { background: var(--chart-after); margin-left: 10px; }
 .legend.spectrum .swatch.before { background: var(--chart-raw); }
 .legend.signal .swatch.before { background: var(--chart-before); }
+
+/* mode radios */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.modes { border: 0; margin: 0 0 8px; padding: 0; display: flex; gap: 18px; flex-wrap: wrap; }
+.modes label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.modes input { accent-color: var(--accent); }
