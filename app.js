@@ -66,8 +66,11 @@ el("theme").onclick = () => {
 };
 
 function syncModeSelect() {
-  const input = document.querySelector(`input[name="mode"][value="${mode}"]`);
-  if (input) input.checked = true;
+  for (const input of document.querySelectorAll('input[name="mode"]')) {
+    input.checked = input.value === mode;
+    const label = input.closest("label");
+    if (label) label.classList.toggle("checked", input.checked);
+  }
 }
 
 function renderStatic() {
@@ -90,6 +93,7 @@ el("mode").addEventListener("change", (event) => {
   if (event.target.name !== "mode") return;
   mode = event.target.value;
   localStorage.setItem(MODE_KEY, mode);
+  syncModeSelect();
 });
 
 let gpu = null;
