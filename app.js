@@ -3,7 +3,7 @@ import { notchRegressionChunked, notchRegressionGPU } from "./lib/notch.js";
 import { initGPU, makeRunnerSuite } from "./lib/gpu.js";
 import { createChart, spectrumDb } from "./lib/chart.js";
 import { apply, pickLang, translate } from "./lib/i18n.js";
-import { parseHash, demoConfig } from "./lib/urlparams.js";
+import { parseHash, demoConfig, buildHash } from "./lib/urlparams.js";
 
 const el = (id) => document.getElementById(id);
 const MAX_SECONDS = 2 * 3600;
@@ -23,6 +23,7 @@ const state = {
   status: null,
   atten: null,
   options: { ...urlConfig.options },
+  fileUrl: null,
   device: null,
   pathInfo: null,
 };
@@ -216,9 +217,10 @@ async function fetchWithProgress(url, labelKey) {
 
 const isNarrow = () => window.matchMedia("(max-width: 700px)").matches;
 
-async function useBuffer(buffer, label) {
+async function useBuffer(buffer, label, fileUrl = null) {
   getBuffer = async () => buffer;
   sourceName = label;
+  state.fileUrl = fileUrl;
   el("fileName").textContent = label;
   el("run").disabled = false;
   setStatus("loaded");
@@ -235,7 +237,11 @@ el("sampleLoad").onclick = async () => {
   el("run").disabled = true;
   try {
     const buffer = await fetchWithProgress(entry.url, "loading");
-    await useBuffer(buffer, `${entry.name} — ${entry.channels} ch, ${entry.seconds} s, ${entry.sfreq} Hz`);
+    await useBuffer(
+      buffer,
+      `${entry.name} — ${entry.channels} ch, ${entry.seconds} s, ${entry.sfreq} Hz`,
+      entry.url,
+    );
   } catch (error) {
     el("status").textContent = `${t("error")}: ${error.message}`;
   } finally {
@@ -248,7 +254,7 @@ async function loadFromUrl(url, autostart = false) {
   el("run").disabled = true;
   try {
     const buffer = await fetchWithProgress(url, "loading");
-    await useBuffer(buffer, url.split("/").pop() || "recording.edf");
+    await useBuffer(buffer, url.split("/").pop() || "recording.edf", url);
     if (autostart) await runPipeline();
   } catch (error) {
     el("status").textContent =
@@ -272,6 +278,7 @@ el("file").onchange = (event) => {
   if (!file) return;
   getBuffer = () => file.arrayBuffer();
   sourceName = file.name;
+  state.fileUrl = null;
   el("fileName").textContent = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
   el("run").disabled = false;
   setStatus("loaded");
@@ -450,6 +457,50 @@ async function runPipeline() {
 
 el("run").onclick = runPipeline;
 
+function shareUrl() {
+  if (!state.fileUrl) return null;
+  const hash = buildHash({
+    file: state.fileUrl,
+    options: {
+      line: state.line,
+      windowLength: state.options.windowLength ?? 5,
+      overlap: state.options.overlap ?? 0.5,
+      tolerance: state.options.tolerance ?? 0.1,
+      harmonics: state.options.harmonics,
+    },
+    mode,
+    autostart: true,
+  });
+  return `${location.origin}${location.pathname}${hash}`;
+}
+
+el("share").onclick = async () => {
+  const url = shareUrl();
+  if (!url) {
+    setStatus("shareLocal");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    setStatus("shareCopied");
+  } catch {
+    window.prompt(t("sharePrompt"), url);
+  }
+};
+
+el("shareSheet").onclick = async () => {
+  const url = shareUrl();
+  if (!url) {
+    setStatus("shareLocal");
+    return;
+  }
+  try {
+    await navigator.share({ title: document.title, url });
+  } catch {
+    /* cancelled: nothing to do */
+  }
+};
+
 el("download").onclick = () => {
   if (!state.clean) return;
   const n = state.clean[0].length;
@@ -557,6 +608,7 @@ function linePower(signal, sfreq, f) {
 }
 
 renderStatic();
+if (typeof navigator.share === "function") el("shareSheet").hidden = false;
 
 if (urlConfig.file) {
   el("urlInput").value = urlConfig.file;
