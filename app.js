@@ -340,6 +340,7 @@ el("run").onclick = async () => {
     el("sBefore").textContent = before.toExponential(2);
     el("sAfter").textContent = after.toExponential(2);
     el("sRate").textContent = `${(nTimes / meta.samplingRate / seconds).toFixed(0)}× realtime`;
+    el("results").hidden = false;
     mark = performance.now();
     renderCharts();
     const db = 10 * Math.log10(before / Math.max(after, 1e-300));
