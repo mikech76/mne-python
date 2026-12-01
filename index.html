@@ -21,8 +21,8 @@
       <a href="https://github.com/cbrnr/mnextend/pull/22">mnextend#22</a>.
     </p>
     <div class="bar">
-      <span id="device" class="pill">—</span>
-      <span id="path" class="pill">—</span>
+      <span id="device" class="pill" hidden></span>
+      <span id="path" class="pill" hidden></span>
       <span id="theme" class="pill theme" title="theme">◐</span>
       <span id="lang" class="pill lang">EN</span>
     </div>
@@ -66,9 +66,16 @@
     </div>
     <p id="atten" class="atten"></p>
     <h2 data-i18n="spectrum">Spectrum</h2>
-    <p class="hint" data-i18n="legend">orange line: before, green line: after</p>
+    <p class="legend spectrum">
+      <span class="swatch before"></span><span data-i18n="before">before</span>
+      <span class="swatch after"></span><span data-i18n="after">after</span>
+    </p>
     <canvas id="spectrum" height="260"></canvas>
     <h2 data-i18n="signal">Signal</h2>
+    <p class="legend signal">
+      <span class="swatch before"></span><span data-i18n="before">before</span>
+      <span class="swatch after"></span><span data-i18n="after">after</span>
+    </p>
     <p class="hint" data-i18n="hint">wheel to zoom, drag to pan, double click to reset</p>
     <canvas id="signal" height="200"></canvas>
     <button id="download" data-i18n="download">Download cleaned</button>

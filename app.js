@@ -108,6 +108,7 @@ function renderDevice() {
   if (ram) parts.push(t("ram", { n: ram }));
   parts.push(hasGpu ? t("gpu", { name: gpuName || "WebGPU" }) : t("gpuNone"));
   el("device").textContent = parts.join(" · ");
+  el("device").hidden = false;
 }
 
 function renderPath() {
@@ -115,6 +116,8 @@ function renderPath() {
   const { path, reason, cpu, gpu: gpuMs, precision } = state.pathInfo;
   const why = reason === "probe" ? t("reasonProbe", { cpu, gpu: gpuMs }) : t(reason);
   el("path").textContent = `${path.toUpperCase()}${precision ? " " + precision : ""} (${why})`;
+  el("path").title = t("pathTitle");
+  el("path").hidden = false;
 }
 
 function renderStatus() {
