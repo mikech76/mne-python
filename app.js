@@ -21,9 +21,12 @@ el("lang").onclick = () => {
 };
 
 let gpu = null;
-initGPU().then((g) => {
+// the adapter request is async: wait for it before choosing a path, otherwise
+// a click right after load sees "no gpu" and silently uses the CPU
+const gpuReady = initGPU().then((g) => {
   gpu = g;
   el("device").textContent = g ? `GPU: ${g.adapter}` : "GPU: not available";
+  return g;
 });
 
 let getBuffer = null; // () => Promise<ArrayBuffer>, for a file or the sample
@@ -120,6 +123,7 @@ async function readChannels(buffer, meta) {
 // Short benchmark on the first minute of the real data: the same windows are
 // processed on both paths and the faster one is used for the whole file.
 async function choosePath(channels, sfreq, line) {
+  await gpuReady;
   if (forced === "cpu") return { path: "cpu", why: "forced" };
   if (!gpu) return { path: "cpu", why: "no gpu" };
   if (forced === "gpu") return { path: "gpu", why: "forced" };
@@ -128,7 +132,7 @@ async function choosePath(channels, sfreq, line) {
   // than the work it is trying to save
   const duration = channels[0].length / sfreq;
   if (duration < 120) return { path: "cpu", why: "short file" };
-  const probe = Math.min(channels[0].length, Math.round(sfreq * 60));
+  const probe = Math.min(channels[0].length, Math.round(sfreq * 120));
 
   const slice = channels.map((ch) => ch.subarray(0, probe));
   const t0 = performance.now();
