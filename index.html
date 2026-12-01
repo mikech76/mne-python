@@ -50,6 +50,19 @@
         <span data-i18n="modeGpu">GPU float32 — fastest, WebGPU</span></label>
     </fieldset>
     <p class="hint" data-i18n="modeHint"></p>
+    <details class="advanced">
+      <summary data-i18n="advanced">filter settings</summary>
+      <div class="grid">
+        <label><span data-i18n="optLine">line, Hz (empty: detect)</span>
+          <input id="optLine" type="number" min="1" step="1" placeholder="auto"></label>
+        <label><span data-i18n="optWindow">window, s</span>
+          <input id="optWindow" type="number" min="0.5" step="0.5" value="5"></label>
+        <label><span data-i18n="optOverlap">overlap</span>
+          <input id="optOverlap" type="number" min="0" max="0.95" step="0.05" value="0.5"></label>
+        <label><span data-i18n="optTolerance">drift, Hz</span>
+          <input id="optTolerance" type="number" min="0" step="0.01" value="0.1"></label>
+      </div>
+    </details>
     <label class="file">
       <input id="file" type="file" accept=".edf,.EDF">
       <span id="fileName" data-i18n="noFile">No file selected</span>
@@ -81,7 +94,7 @@
     <p class="hint" data-i18n="hint">wheel to zoom, drag to pan, double click to reset</p>
     <canvas id="signal" height="200"></canvas>
     <button id="download" data-i18n="download">Download cleaned</button>
-    <button id="share" data-i18n="share">Copy link with settings</button>
+    <button id="share" data-i18n="shareLink">Copy link with settings</button>
     <button id="shareSheet" data-i18n="shareSheet" hidden>Share the demo</button>
     <details id="profileBox" class="profile" hidden>
       <summary data-i18n="profile">profile</summary>

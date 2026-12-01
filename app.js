@@ -22,7 +22,7 @@ const state = {
   stages: [],
   status: null,
   atten: null,
-  options: { ...urlConfig.options },
+  options: {},
   fileUrl: null,
   device: null,
   pathInfo: null,
@@ -221,6 +221,33 @@ async function fetchWithProgress(url, labelKey) {
 
 const isNarrow = () => window.matchMedia("(max-width: 700px)").matches;
 
+// only values that differ from the defaults end up in the share link
+function currentOptions() {
+  const options = {};
+  const line = Number(el("optLine").value);
+  if (Number.isFinite(line) && line > 0) options.line = line;
+  const windowLength = Number(el("optWindow").value);
+  if (Number.isFinite(windowLength) && windowLength > 0 && windowLength !== 5) {
+    options.windowLength = windowLength;
+  }
+  const overlap = Number(el("optOverlap").value);
+  if (Number.isFinite(overlap) && overlap >= 0 && overlap < 1 && overlap !== 0.5) {
+    options.overlap = overlap;
+  }
+  const tolerance = Number(el("optTolerance").value);
+  if (Number.isFinite(tolerance) && tolerance >= 0 && tolerance !== 0.1) {
+    options.tolerance = tolerance;
+  }
+  return options;
+}
+
+function applyUrlOptions() {
+  if (urlConfig.options.line) el("optLine").value = urlConfig.options.line;
+  if (urlConfig.options.windowLength) el("optWindow").value = urlConfig.options.windowLength;
+  if (urlConfig.options.overlap !== undefined) el("optOverlap").value = urlConfig.options.overlap;
+  if (urlConfig.options.tolerance !== undefined) el("optTolerance").value = urlConfig.options.tolerance;
+}
+
 async function useBuffer(buffer, label, fileUrl = null) {
   getBuffer = async () => buffer;
   sourceName = label;
@@ -347,6 +374,7 @@ async function choosePath(channels, sfreq, line) {
 
 async function runPipeline() {
   if (!getBuffer) return;
+  state.options = currentOptions();
   el("run").disabled = true;
   state.stages = [];
   let mark = performance.now();
@@ -465,13 +493,7 @@ function shareUrl() {
   if (!state.fileUrl) return null;
   const hash = buildHash({
     file: state.fileUrl,
-    options: {
-      line: state.line,
-      windowLength: state.options.windowLength ?? 5,
-      overlap: state.options.overlap ?? 0.5,
-      tolerance: state.options.tolerance ?? 0.1,
-      harmonics: state.options.harmonics,
-    },
+    options: state.options,
     mode,
     autostart: true,
   });
@@ -612,6 +634,7 @@ function linePower(signal, sfreq, f) {
 }
 
 renderStatic();
+applyUrlOptions();
 if (typeof navigator.share === "function") el("shareSheet").hidden = false;
 
 if (urlConfig.file) {
