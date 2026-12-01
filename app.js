@@ -124,8 +124,11 @@ async function choosePath(channels, sfreq, line) {
   if (!gpu) return { path: "cpu", why: "no gpu" };
   if (forced === "gpu") return { path: "gpu", why: "forced" };
 
+  // a short file is faster on the CPU anyway: the benchmark would cost more
+  // than the work it is trying to save
+  const duration = channels[0].length / sfreq;
+  if (duration < 120) return { path: "cpu", why: "short file" };
   const probe = Math.min(channels[0].length, Math.round(sfreq * 60));
-  if (probe < sfreq * 10) return { path: "cpu", why: "short file" };
 
   const slice = channels.map((ch) => ch.subarray(0, probe));
   const t0 = performance.now();
