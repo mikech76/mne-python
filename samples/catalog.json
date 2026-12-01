@@ -45,6 +45,21 @@
     }
   },
   {
+    "id": "mne-chtypes",
+    "name": "mne chtypes_edf.edf",
+    "url": "https://raw.githubusercontent.com/mne-tools/mne-testing-data/master/EDF/chtypes_edf.edf",
+    "bytes": 95634,
+    "channels": 42,
+    "seconds": 5,
+    "sfreq": 200,
+    "source": "mne-testing-data (real EEG)",
+    "license": "BSD-3-Clause",
+    "note": {
+      "en": "real EEG with 10-20 channel names, short",
+      "ru": "настоящая ЭЭГ с именами каналов 10-20, короткая"
+    }
+  },
+  {
     "id": "mne-test",
     "name": "mne test.edf",
     "url": "https://raw.githubusercontent.com/mne-tools/mne-python/main/mne/io/edf/tests/data/test.edf",
