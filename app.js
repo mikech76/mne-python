@@ -187,6 +187,7 @@ let getBuffer = null;
 let sourceName = "";
 
 async function fetchWithProgress(url, labelKey) {
+  if (isNarrow()) el("status").scrollIntoView({ block: "nearest" });
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const total = Number(response.headers.get("content-length")) || 0;
@@ -213,13 +214,18 @@ async function fetchWithProgress(url, labelKey) {
   return out.buffer;
 }
 
+const isNarrow = () => window.matchMedia("(max-width: 700px)").matches;
+
 async function useBuffer(buffer, label) {
   getBuffer = async () => buffer;
   sourceName = label;
   el("fileName").textContent = label;
   el("run").disabled = false;
-  state.status = null;
-  el("status").textContent = "";
+  setStatus("loaded");
+  // on a phone the run button is below the fold: bring it into view
+  if (isNarrow()) {
+    el("run").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 }
 
 el("sampleLoad").onclick = async () => {
@@ -268,7 +274,8 @@ el("file").onchange = (event) => {
   sourceName = file.name;
   el("fileName").textContent = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
   el("run").disabled = false;
-  el("status").textContent = "";
+  setStatus("loaded");
+  if (isNarrow()) el("run").scrollIntoView({ behavior: "smooth", block: "center" });
 };
 
 async function readChannels(buffer, meta) {

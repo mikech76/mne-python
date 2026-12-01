@@ -116,3 +116,14 @@ canvas { width: 100%; display: block; background: var(--canvas); border-radius: 
 .modes { border: 0; margin: 0 0 8px; padding: 0; display: flex; gap: 18px; flex-wrap: wrap; }
 .modes label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
 .modes input { accent-color: var(--accent); }
+
+/* the chart handles its own gestures; without this the page zooms instead */
+canvas { touch-action: none; }
+
+/* phones: keep the run button reachable after choosing a file */
+@media (max-width: 700px) {
+  #run { position: sticky; bottom: 10px; z-index: 5; }
+  .picker select, .picker input[type="url"] { min-width: 0; width: 100%; }
+  .modes { gap: 10px; }
+  .modes label { font-size: 13px; }
+}
