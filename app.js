@@ -3,9 +3,15 @@ import { notchRegressionChunked, notchRegressionGPU } from "./lib/notch.js";
 import { initGPU, makeRunnerSuite } from "./lib/gpu.js";
 import { createChart, spectrumDb } from "./lib/chart.js";
 import { apply, pickLang, translate } from "./lib/i18n.js";
+import { parseHash, demoConfig } from "./lib/urlparams.js";
 
 const el = (id) => document.getElementById(id);
 const MAX_SECONDS = 2 * 3600;
+
+// ?path=cpu|gpu forces the path; #file=...&line=50&mode=gpu&autostart=1 is the
+// shareable form (see lib/urlparams.js)
+const forced = new URLSearchParams(location.search).get("path");
+const urlConfig = demoConfig(parseHash());
 
 const state = {
   meta: null,
@@ -16,6 +22,7 @@ const state = {
   stages: [],
   status: null,
   atten: null,
+  options: { ...urlConfig.options },
   device: null,
   pathInfo: null,
 };
@@ -28,13 +35,12 @@ const cssColor = (name, fallback) => {
   return value || fallback;
 };
 
-// ?path=cpu|gpu forces the path; otherwise a short benchmark decides
-const forced = new URLSearchParams(location.search).get("path");
+
 
 const MODE_KEY = "demo-mode";
-let mode = localStorage.getItem(MODE_KEY) || "f64";
+let mode = urlConfig.mode || localStorage.getItem(MODE_KEY) || "f64";
 
-let lang = pickLang();
+let lang = urlConfig.lang || pickLang();
 const t = (key, vars) => translate(lang, key, vars);
 
 const THEME_KEY = "demo-theme";
@@ -50,7 +56,7 @@ function applyTheme(theme) {
   localStorage.setItem(THEME_KEY, theme);
   el("theme").textContent = theme === "dark" ? "☀" : "◐";
 }
-let theme = pickTheme();
+let theme = urlConfig.theme || pickTheme();
 applyTheme(theme);
 el("theme").onclick = () => {
   theme = theme === "dark" ? "light" : "dark";
@@ -231,14 +237,13 @@ el("sampleLoad").onclick = async () => {
   }
 };
 
-el("urlLoad").onclick = async () => {
-  const url = el("urlInput").value.trim();
-  if (!url) return;
+async function loadFromUrl(url, autostart = false) {
   el("urlLoad").disabled = true;
   el("run").disabled = true;
   try {
     const buffer = await fetchWithProgress(url, "loading");
     await useBuffer(buffer, url.split("/").pop() || "recording.edf");
+    if (autostart) await runPipeline();
   } catch (error) {
     el("status").textContent =
       `${t("error")}: ${error.message}. ` +
@@ -249,6 +254,11 @@ el("urlLoad").onclick = async () => {
   } finally {
     el("urlLoad").disabled = false;
   }
+}
+
+el("urlLoad").onclick = () => {
+  const url = el("urlInput").value.trim();
+  if (url) loadFromUrl(url);
 };
 
 el("file").onchange = (event) => {
@@ -317,7 +327,7 @@ async function choosePath(channels, sfreq, line) {
   };
 }
 
-el("run").onclick = async () => {
+async function runPipeline() {
   if (!getBuffer) return;
   el("run").disabled = true;
   state.stages = [];
@@ -344,7 +354,7 @@ el("run").onclick = async () => {
     const channels = await readChannels(buffer, meta);
     lap("stageDecode");
     const nTimes = channels[0].length;
-    const line = detectLine(channels[0], meta.samplingRate);
+    const line = state.options.line || detectLine(channels[0], meta.samplingRate);
     state.line = line;
     state.before = channels[0];
 
@@ -372,12 +382,20 @@ el("run").onclick = async () => {
       clean = await notchRegressionGPU(channels, meta.samplingRate, line, makeRunnerSuite(gpu), {
         onProgress,
         onStage,
+        windowLength: state.options.windowLength,
+        overlap: state.options.overlap,
+        tolerance: state.options.tolerance,
+        harmonics: state.options.harmonics,
         yield: () => new Promise((r) => setTimeout(r, 0)),
       });
     } else {
       clean = await notchRegressionChunked(channels, meta.samplingRate, line, {
         onProgress,
         precision: choice.precision,
+        windowLength: state.options.windowLength,
+        overlap: state.options.overlap,
+        tolerance: state.options.tolerance,
+        harmonics: state.options.harmonics,
       });
       lap("stageCpuFilter");
     }
@@ -421,7 +439,9 @@ el("run").onclick = async () => {
   } finally {
     el("run").disabled = false;
   }
-};
+}
+
+el("run").onclick = runPipeline;
 
 el("download").onclick = () => {
   if (!state.clean) return;
@@ -530,3 +550,8 @@ function linePower(signal, sfreq, f) {
 }
 
 renderStatic();
+
+if (urlConfig.file) {
+  el("urlInput").value = urlConfig.file;
+  loadFromUrl(urlConfig.file, urlConfig.autostart);
+}
