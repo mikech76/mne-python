@@ -40,6 +40,14 @@
              placeholder="https://…/recording.edf">
       <button id="urlLoad" data-i18n="loadUrl">Load URL</button>
     </div>
+    <div class="picker">
+      <select id="mode" aria-label="precision">
+        <option value="f64" data-i18n="modeExact">CPU float64 — same as Python</option>
+        <option value="f32" data-i18n="modeFast">CPU float32 — faster, less memory</option>
+        <option value="gpu" data-i18n="modeGpu">GPU float32 — fastest, WebGPU</option>
+      </select>
+      <span class="hint" data-i18n="modeHint"></span>
+    </div>
     <label class="file">
       <input id="file" type="file" accept=".edf,.EDF">
       <span id="fileName" data-i18n="noFile">No file selected</span>

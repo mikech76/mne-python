@@ -31,6 +31,9 @@ const cssColor = (name, fallback) => {
 // ?path=cpu|gpu forces the path; otherwise a short benchmark decides
 const forced = new URLSearchParams(location.search).get("path");
 
+const MODE_KEY = "demo-mode";
+let mode = localStorage.getItem(MODE_KEY) || "f64";
+
 let lang = pickLang();
 const t = (key, vars) => translate(lang, key, vars);
 
@@ -55,7 +58,12 @@ el("theme").onclick = () => {
   if (state.clean) renderCharts();
 };
 
+function syncModeSelect() {
+  el("mode").value = mode;
+}
+
 function renderStatic() {
+  syncModeSelect();
   apply(lang);
   el("lang").textContent = lang.toUpperCase();
   renderDevice();
@@ -68,6 +76,11 @@ function renderStatic() {
 el("lang").onclick = () => {
   lang = lang === "ru" ? "en" : "ru";
   renderStatic();
+};
+
+el("mode").onchange = () => {
+  mode = el("mode").value;
+  localStorage.setItem(MODE_KEY, mode);
 };
 
 let gpu = null;
@@ -99,9 +112,9 @@ function renderDevice() {
 
 function renderPath() {
   if (!state.pathInfo) return;
-  const { path, reason, cpu, gpu: gpuMs } = state.pathInfo;
+  const { path, reason, cpu, gpu: gpuMs, precision } = state.pathInfo;
   const why = reason === "probe" ? t("reasonProbe", { cpu, gpu: gpuMs }) : t(reason);
-  el("path").textContent = `${path.toUpperCase()} (${why})`;
+  el("path").textContent = `${path.toUpperCase()}${precision ? " " + precision : ""} (${why})`;
 }
 
 function renderStatus() {
@@ -265,17 +278,20 @@ async function readChannels(buffer, meta) {
 }
 
 async function choosePath(channels, sfreq, line) {
-  if (forced === "cpu") return { path: "cpu", reason: "reasonForced", initMs: 0 };
+  if (mode === "f64") return { path: "cpu", precision: "f64", reason: "reasonExact", initMs: 0 };
+  if (mode === "f32") return { path: "cpu", precision: "f32", reason: "reasonFast", initMs: 0 };
+  if (forced === "cpu") return { path: "cpu", precision: "f64", reason: "reasonForced", initMs: 0 };
 
-  // short files are faster on the CPU and should not wait for the adapter
+  // an explicit GPU choice wins over the short-file shortcut
   const duration = channels[0].length / sfreq;
-  if (duration < 120) return { path: "cpu", reason: "reasonShort", initMs: 0 };
-
   const tInit = performance.now();
   await gpuReady;
   const initMs = performance.now() - tInit;
-  if (!gpu) return { path: "cpu", reason: "reasonNoGpu", initMs };
-  if (forced === "gpu") return { path: "gpu", reason: "reasonForced", initMs };
+  if (!gpu) {
+    const reason = duration < 120 ? "reasonShort" : "reasonNoGpu";
+    return { path: "cpu", precision: "f32", reason, initMs };
+  }
+  return { path: "gpu", precision: "f32", reason: "reasonGpu", initMs };
 
   const probe = Math.min(channels[0].length, Math.round(sfreq * 120));
   const slice = channels.map((ch) => ch.subarray(0, probe));
@@ -332,7 +348,7 @@ el("run").onclick = async () => {
     const tChoice = performance.now();
     const choice = await choosePath(channels, meta.samplingRate, line);
     const choiceMs = performance.now() - tChoice;
-    state.pathInfo = { path: choice.path, reason: choice.reason, cpu: choice.cpu, gpu: choice.gpu };
+    state.pathInfo = { path: choice.path, reason: choice.reason, cpu: choice.cpu, gpu: choice.gpu, precision: choice.precision };
     renderPath();
     if (choice.initMs) state.stages.push({ key: "stageDeviceInit", ms: choice.initMs });
     state.stages.push({ key: "stageCalibration", ms: Math.max(0, choiceMs - (choice.initMs || 0)) });
@@ -354,7 +370,7 @@ el("run").onclick = async () => {
         yield: () => new Promise((r) => setTimeout(r, 0)),
       });
     } else {
-      clean = notchRegression(channels, meta.samplingRate, line, { onProgress });
+      clean = notchRegression(channels, meta.samplingRate, line, { onProgress, precision: choice.precision });
       lap("stageCpuFilter");
     }
     const seconds = (performance.now() - t0) / 1000;
