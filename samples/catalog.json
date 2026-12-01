@@ -9,7 +9,10 @@
     "sfreq": 250,
     "source": "NumFast, synthetic",
     "license": "CC0",
-    "note": { "en": "small synthetic recording with 50 Hz line noise", "ru": "небольшая синтетическая запись с наводкой 50 Гц" }
+    "note": {
+      "en": "small synthetic recording with 50 Hz line noise",
+      "ru": "небольшая синтетическая запись с наводкой 50 Гц"
+    }
   },
   {
     "id": "long",
@@ -21,7 +24,25 @@
     "sfreq": 250,
     "source": "NumFast, synthetic",
     "license": "CC0",
-    "note": { "en": "ten minutes, 32 channels: long enough to prefer the GPU", "ru": "десять минут, 32 канала: достаточно длинная, чтобы выиграл GPU" }
+    "note": {
+      "en": "ten minutes, 32 channels: long enough to prefer the GPU",
+      "ru": "десять минут, 32 канала: достаточно длинная, чтобы выиграл GPU"
+    }
+  },
+  {
+    "id": "eeg60",
+    "name": "eeg60.edf",
+    "url": "samples/eeg60.edf",
+    "bytes": 484352,
+    "channels": 16,
+    "seconds": 60,
+    "sfreq": 250,
+    "source": "NumFast, synthetic",
+    "license": "CC0",
+    "note": {
+      "en": "one minute of EEG-like data: alpha rhythm and 50 Hz line",
+      "ru": "минута ЭЭГ-подобных данных: альфа-ритм и наводка 50 Гц"
+    }
   },
   {
     "id": "mne-test",
@@ -33,7 +54,10 @@
     "sfreq": 512,
     "source": "mne-python test data",
     "license": "BSD-3-Clause",
-    "note": { "en": "many channels, short recording", "ru": "много каналов, короткая запись" }
+    "note": {
+      "en": "mne-python test file, not EEG: little or no mains noise to remove",
+      "ru": "тестовый файл mne-python, не ЭЭГ: наводки почти нет, убирать нечего"
+    }
   },
   {
     "id": "mne-stim",
@@ -45,7 +69,10 @@
     "sfreq": 200,
     "source": "mne-python test data",
     "license": "BSD-3-Clause",
-    "note": { "en": "ten minutes, three channels", "ru": "десять минут, три канала" }
+    "note": {
+      "en": "mne-python test file, not EEG: little or no mains noise to remove",
+      "ru": "тестовый файл mne-python, не ЭЭГ: наводки почти нет, убирать нечего"
+    }
   },
   {
     "id": "mne-stim2",
@@ -57,6 +84,9 @@
     "sfreq": 128,
     "source": "mne-python test data",
     "license": "BSD-3-Clause",
-    "note": { "en": "low sampling rate, short recording", "ru": "низкая частота дискретизации, короткая запись" }
+    "note": {
+      "en": "mne-python test file, not EEG: little or no mains noise to remove",
+      "ru": "тестовый файл mne-python, не ЭЭГ: наводки почти нет, убирать нечего"
+    }
   }
 ]

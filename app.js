@@ -2,11 +2,23 @@ import { parseEdf, readRecords } from "./lib/edf.js";
 import { notchRegression, notchRegressionGPU } from "./lib/notch.js";
 import { initGPU, makeRunnerSuite } from "./lib/gpu.js";
 import { createChart, spectrumDb } from "./lib/chart.js";
-import { apply, pickLang } from "./lib/i18n.js";
+import { apply, pickLang, translate } from "./lib/i18n.js";
 
 const el = (id) => document.getElementById(id);
-const state = { meta: null, clean: null, sfreq: 0, line: 60, before: null };
 const MAX_SECONDS = 2 * 3600;
+
+const state = {
+  meta: null,
+  clean: null,
+  sfreq: 0,
+  line: 60,
+  before: null,
+  stages: [],
+  status: null,
+  atten: null,
+  device: null,
+  pathInfo: null,
+};
 
 const spectrumChart = createChart(el("spectrum"), { xUnit: " Hz", yDigits: 0 });
 const signalChart = createChart(el("signal"), { xUnit: " s", yScale: 1e6, yDigits: 0, yUnit: "µV" });
@@ -18,6 +30,9 @@ const cssColor = (name, fallback) => {
 
 // ?path=cpu|gpu forces the path; otherwise a short benchmark decides
 const forced = new URLSearchParams(location.search).get("path");
+
+let lang = pickLang();
+const t = (key, vars) => translate(lang, key, vars);
 
 const THEME_KEY = "demo-theme";
 function pickTheme() {
@@ -37,42 +52,79 @@ applyTheme(theme);
 el("theme").onclick = () => {
   theme = theme === "dark" ? "light" : "dark";
   applyTheme(theme);
-  if (state.clean) redraw();
+  if (state.clean) renderCharts();
 };
 
-let lang = pickLang();
-apply(lang);
-el("lang").textContent = lang.toUpperCase();
-el("lang").onclick = () => {
-  lang = lang === "ru" ? "en" : "ru";
+function renderStatic() {
   apply(lang);
   el("lang").textContent = lang.toUpperCase();
+  renderDevice();
+  renderPath();
+  renderStatus();
+  renderAtten();
+  renderProfile();
+}
+
+el("lang").onclick = () => {
+  lang = lang === "ru" ? "en" : "ru";
+  renderStatic();
 };
 
 let gpu = null;
-// the adapter request is async: wait for it before choosing a path, otherwise
-// a click right after load sees "no gpu" and silently uses the CPU
 const gpuReady = initGPU().then((g) => {
   gpu = g;
-  const parts = [];
-  if (navigator.hardwareConcurrency) parts.push(`CPU ${navigator.hardwareConcurrency} threads`);
-  if (navigator.deviceMemory) parts.push(`${navigator.deviceMemory} GB RAM`);
-  if (g && g.info) {
-    const info = g.info;
-    const gpuBits = [info.vendor, info.architecture, info.device, info.description]
-      .filter(Boolean)
-      .join(" ");
-    if (gpuBits) parts.push(`GPU ${gpuBits}`);
-  } else {
-    parts.push("GPU not available");
-  }
-  el("device").textContent = parts.join(" · ");
+  state.device = {
+    threads: navigator.hardwareConcurrency || 0,
+    ram: navigator.deviceMemory || 0,
+    gpu: g && g.info
+      ? [g.info.vendor, g.info.architecture, g.info.device, g.info.description]
+          .filter(Boolean)
+          .join(" ")
+      : "",
+    hasGpu: Boolean(g),
+  };
+  renderDevice();
   return g;
 });
 
-let getBuffer = null; // () => Promise<ArrayBuffer>, for a file or the sample
-let sourceName = "";
+function renderDevice() {
+  if (!state.device) return;
+  const { threads, ram, gpu: gpuName, hasGpu } = state.device;
+  const parts = [];
+  if (threads) parts.push(t("cpuThreads", { n: threads }));
+  if (ram) parts.push(t("ram", { n: ram }));
+  parts.push(hasGpu ? t("gpu", { name: gpuName || "WebGPU" }) : t("gpuNone"));
+  el("device").textContent = parts.join(" · ");
+}
 
+function renderPath() {
+  if (!state.pathInfo) return;
+  const { path, reason, cpu, gpu: gpuMs } = state.pathInfo;
+  const why = reason === "probe" ? t("reasonProbe", { cpu, gpu: gpuMs }) : t(reason);
+  el("path").textContent = `${path.toUpperCase()} (${why})`;
+}
+
+function renderStatus() {
+  if (!state.status) return;
+  const { key, vars } = state.status;
+  el("status").textContent = t(key, vars);
+}
+
+function setStatus(key, vars) {
+  state.status = { key, vars };
+  renderStatus();
+}
+
+function renderAtten() {
+  if (!state.atten) return;
+  const { before, after, db, pct, weak, line, louder } = state.atten;
+  el("atten").textContent =
+    t("atten", { before: before.toExponential(2), after: after.toExponential(2), db: db.toFixed(1), pct: pct.toFixed(pct > 99.9 ? 2 : 1) }) +
+    (weak ? t("attenWeak", { line }) : "") +
+    (louder ? t("looksNotEeg") : "");
+}
+
+// catalog
 let catalog = [];
 
 function fmtBytes(n) {
@@ -85,25 +137,32 @@ function sampleLabel(entry) {
   return `${entry.name} — ${entry.channels} ch · ${entry.seconds} s · ${entry.sfreq} Hz · ${fmtBytes(entry.bytes)}`;
 }
 
+function fillCatalog() {
+  const select = el("sampleSelect");
+  select.innerHTML = "";
+  for (const entry of catalog) {
+    const option = document.createElement("option");
+    option.value = entry.id;
+    option.textContent = sampleLabel(entry);
+    option.title = `${entry.source} · ${entry.license}`;
+    select.append(option);
+  }
+}
+
 fetch("samples/catalog.json")
   .then((response) => response.json())
   .then((list) => {
     catalog = list;
-    const select = el("sampleSelect");
-    select.innerHTML = "";
-    for (const entry of list) {
-      const option = document.createElement("option");
-      option.value = entry.id;
-      option.textContent = sampleLabel(entry);
-      option.title = entry.source + " · " + entry.license;
-      select.append(option);
-    }
+    fillCatalog();
   })
   .catch(() => {
-    el("sampleSelect").innerHTML = "<option value=''>catalog unavailable</option>";
+    el("sampleSelect").innerHTML = `<option value="">${t("catalogUnavailable")}</option>`;
   });
 
-async function fetchWithProgress(url, label) {
+let getBuffer = null;
+let sourceName = "";
+
+async function fetchWithProgress(url, labelKey) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const total = Number(response.headers.get("content-length")) || 0;
@@ -116,7 +175,10 @@ async function fetchWithProgress(url, label) {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    setStatus(total ? `${label}… ${Math.round((100 * got) / total)} %` : `${label}… ${fmtBytes(got)}`);
+    setStatus("loading");
+    el("status").textContent = total
+      ? `${t("loading")}… ${Math.round((100 * got) / total)} %`
+      : `${t("loading")}… ${fmtBytes(got)}`;
   }
   const out = new Uint8Array(got);
   let pos = 0;
@@ -132,18 +194,20 @@ async function useBuffer(buffer, label) {
   sourceName = label;
   el("fileName").textContent = label;
   el("run").disabled = false;
-  setStatus("");
+  state.status = null;
+  el("status").textContent = "";
 }
 
 el("sampleLoad").onclick = async () => {
   const entry = catalog.find((item) => item.id === el("sampleSelect").value);
   if (!entry) return;
   el("sampleLoad").disabled = true;
+  el("run").disabled = true;
   try {
     const buffer = await fetchWithProgress(entry.url, "loading");
     await useBuffer(buffer, `${entry.name} — ${entry.channels} ch, ${entry.seconds} s, ${entry.sfreq} Hz`);
   } catch (error) {
-    setStatus(`error: ${error.message}`);
+    el("status").textContent = `${t("error")}: ${error.message}`;
   } finally {
     el("sampleLoad").disabled = false;
   }
@@ -153,14 +217,16 @@ el("urlLoad").onclick = async () => {
   const url = el("urlInput").value.trim();
   if (!url) return;
   el("urlLoad").disabled = true;
+  el("run").disabled = true;
   try {
     const buffer = await fetchWithProgress(url, "loading");
     await useBuffer(buffer, url.split("/").pop() || "recording.edf");
   } catch (error) {
-    setStatus(
-      `error: ${error.message}. The server probably blocks cross-origin requests: ` +
-        `download the file and choose it below, it is processed locally.`,
-    );
+    el("status").textContent =
+      `${t("error")}: ${error.message}. ` +
+      (lang === "ru"
+        ? "Сервер, скорее всего, запрещает кросс-доменные запросы: скачайте файл и выберите его ниже, он обработается локально."
+        : "The server probably blocks cross-origin requests: download the file and choose it below, it is processed locally.");
     el("file").focus();
   } finally {
     el("urlLoad").disabled = false;
@@ -174,47 +240,8 @@ el("file").onchange = (event) => {
   sourceName = file.name;
   el("fileName").textContent = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
   el("run").disabled = false;
+  el("status").textContent = "";
 };
-
-function setStatus(text) {
-  el("status").textContent = text;
-}
-
-function renderProfile(stages, note) {
-  const body = el("profile");
-  body.innerHTML = "";
-  // batches repeat the same stages; show one row per stage name
-  const merged = [];
-  const index = new Map();
-  for (const stage of stages) {
-    if (index.has(stage.name)) {
-      merged[index.get(stage.name)].ms += stage.ms;
-    } else {
-      index.set(stage.name, merged.length);
-      merged.push({ name: stage.name, ms: stage.ms });
-    }
-  }
-  const total = merged.reduce((a, s) => a + s.ms, 0);
-  for (const stage of merged) {
-    const tr = document.createElement("tr");
-    const name = document.createElement("td");
-    name.textContent = stage.name;
-    const ms = document.createElement("td");
-    ms.textContent = stage.ms.toFixed(1);
-    const share = document.createElement("td");
-    const pct = (100 * stage.ms) / total;
-    share.textContent = `${pct.toFixed(0)} %`;
-    tr.style.setProperty("--share", `${pct.toFixed(1)}%`);
-    tr.append(name, ms, share);
-    body.append(tr);
-  }
-  const tr = document.createElement("tr");
-  tr.className = "sum";
-  tr.innerHTML = `<td>total</td><td>${total.toFixed(1)}</td><td>100 %</td>`;
-  body.append(tr);
-  el("profileNote").textContent = note;
-  el("profileBox").hidden = false;
-}
 
 async function readChannels(buffer, meta) {
   const perChunk = Math.max(1, Math.round(60 / meta.recordSeconds));
@@ -222,11 +249,11 @@ async function readChannels(buffer, meta) {
   for (let first = 0; first < meta.nRecords; first += perChunk) {
     const count = Math.min(perChunk, meta.nRecords - first);
     chunks.push(readRecords(buffer, meta, first, count));
-    setStatus(`reading… ${Math.round((100 * (first + count)) / meta.nRecords)} %`);
+    el("status").textContent = `${t("reading")}… ${Math.round((100 * (first + count)) / meta.nRecords)} %`;
     await new Promise((r) => setTimeout(r, 0));
   }
   const nTimes = chunks.reduce((a, c) => a + c[0].length, 0);
-  const channels = chunks[0].map((_, c) => {
+  return chunks[0].map((_, c) => {
     const out = new Float32Array(nTimes);
     let pos = 0;
     for (const chunk of chunks) {
@@ -235,28 +262,22 @@ async function readChannels(buffer, meta) {
     }
     return out;
   });
-  return channels;
 }
 
-// Short benchmark on the first minute of the real data: the same windows are
-// processed on both paths and the faster one is used for the whole file.
 async function choosePath(channels, sfreq, line) {
-  if (forced === "cpu") return { path: "cpu", why: "forced", initMs: 0 };
+  if (forced === "cpu") return { path: "cpu", reason: "reasonForced", initMs: 0 };
 
   // short files are faster on the CPU and should not wait for the adapter
   const duration = channels[0].length / sfreq;
-  if (duration < 120) return { path: "cpu", why: "short file", initMs: 0 };
+  if (duration < 120) return { path: "cpu", reason: "reasonShort", initMs: 0 };
 
   const tInit = performance.now();
   await gpuReady;
   const initMs = performance.now() - tInit;
-  if (!gpu) return { path: "cpu", why: "no gpu", initMs };
-  if (forced === "gpu") return { path: "gpu", why: "forced", initMs };
+  if (!gpu) return { path: "cpu", reason: "reasonNoGpu", initMs };
+  if (forced === "gpu") return { path: "gpu", reason: "reasonForced", initMs };
 
-  // the benchmark itself costs time, so only run it when the file is long
-  // enough for the difference to matter
   const probe = Math.min(channels[0].length, Math.round(sfreq * 120));
-
   const slice = channels.map((ch) => ch.subarray(0, probe));
   const t0 = performance.now();
   notchRegression(slice, sfreq, line, {});
@@ -268,7 +289,9 @@ async function choosePath(channels, sfreq, line) {
 
   return {
     path: gpuMs < cpuMs ? "gpu" : "cpu",
-    why: `probe ${Math.round(cpuMs)} ms cpu vs ${Math.round(gpuMs)} ms gpu`,
+    reason: "probe",
+    cpu: Math.round(cpuMs),
+    gpu: Math.round(gpuMs),
     initMs,
   };
 }
@@ -276,19 +299,18 @@ async function choosePath(channels, sfreq, line) {
 el("run").onclick = async () => {
   if (!getBuffer) return;
   el("run").disabled = true;
-  const stages = [];
-  const onStage = (name, ms) => stages.push({ name, ms });
+  state.stages = [];
   let mark = performance.now();
-  const lap = (name) => {
+  const lap = (key) => {
     const now = performance.now();
-    stages.push({ name, ms: now - mark });
+    state.stages.push({ key, ms: now - mark });
     mark = now;
   };
   try {
     const buffer = await getBuffer();
-    lap("read file");
+    lap("stageReadFile");
     const meta = parseEdf(buffer);
-    lap("parse header");
+    lap("stageParseHeader");
     state.meta = meta;
     state.sfreq = meta.samplingRate;
     if (meta.durationSeconds > MAX_SECONDS) {
@@ -296,30 +318,35 @@ el("run").onclick = async () => {
         `recording is ${(meta.durationSeconds / 3600).toFixed(1)} h, this demo handles up to ${MAX_SECONDS / 3600} h`,
       );
     }
-    setStatus(`${meta.nChannels} ch, ${meta.durationSeconds.toFixed(0)} s — reading…`);
+    el("status").textContent = `${meta.nChannels} ch, ${meta.durationSeconds.toFixed(0)} s — ${t("reading")}…`;
 
     const channels = await readChannels(buffer, meta);
-    lap("decode records");
+    lap("stageDecode");
     const nTimes = channels[0].length;
     const line = detectLine(channels[0], meta.samplingRate);
     state.line = line;
     state.before = channels[0];
 
-    setStatus(`choosing path…`);
+    setStatus("choosingPath");
     await new Promise((r) => setTimeout(r, 0));
     const tChoice = performance.now();
     const choice = await choosePath(channels, meta.samplingRate, line);
     const choiceMs = performance.now() - tChoice;
-    if (choice.initMs) stages.push({ name: "device init (WebGPU)", ms: choice.initMs });
-    stages.push({ name: "calibration", ms: choiceMs - (choice.initMs || 0) });
-    el("path").textContent = `${choice.path.toUpperCase()} (${choice.why})`;
+    state.pathInfo = { path: choice.path, reason: choice.reason, cpu: choice.cpu, gpu: choice.gpu };
+    renderPath();
+    if (choice.initMs) state.stages.push({ key: "stageDeviceInit", ms: choice.initMs });
+    state.stages.push({ key: "stageCalibration", ms: Math.max(0, choiceMs - (choice.initMs || 0)) });
+    mark = performance.now();
 
-    setStatus(`computing… 0 %`);
+    setStatus("computing");
+    el("status").textContent = `${t("computing")}… 0 %`;
     await new Promise((r) => setTimeout(r, 0));
     const t0 = performance.now();
     let clean;
-    const onProgress = (p) => setStatus(`computing… ${Math.round(p * 100)} %`);
-    mark = performance.now();
+    const onProgress = (p) => {
+      el("status").textContent = `${t("computing")}… ${Math.round(p * 100)} %`;
+    };
+    const onStage = (key, ms) => state.stages.push({ key, ms });
     if (choice.path === "gpu") {
       clean = await notchRegressionGPU(channels, meta.samplingRate, line, makeRunnerSuite(gpu), {
         onProgress,
@@ -328,34 +355,44 @@ el("run").onclick = async () => {
       });
     } else {
       clean = notchRegression(channels, meta.samplingRate, line, { onProgress });
-      lap("cpu: filter");
+      lap("stageCpuFilter");
     }
     const seconds = (performance.now() - t0) / 1000;
     state.clean = clean;
 
     const before = linePower(channels[0], meta.samplingRate, line);
     const after = linePower(clean[0], meta.samplingRate, line);
+    const db = 10 * Math.log10(before / Math.max(after, 1e-300));
+    const pct = 100 * (1 - after / Math.max(before, 1e-300));
+    // a median is the right probe here: artefacts on stim-channel files show up
+    // as energy in the silent stretches, which leaves the rms and the maximum
+    // almost unchanged
+    const medianAbs = (a) => {
+      const step = Math.max(1, Math.floor(a.length / 5000));
+      const v = [];
+      for (let i = 0; i < a.length; i += step) v.push(Math.abs(a[i]));
+      v.sort((x, y) => x - y);
+      return v[Math.floor(v.length / 2)] || 0;
+    };
+    const louder = medianAbs(clean[0]) > medianAbs(channels[0]) * 1.5;
+    state.atten = { before, after, db, pct, weak: pct < 50, line, louder };
+    renderAtten();
+
     el("sCh").textContent = channels.length;
     el("sSec").textContent = (nTimes / meta.samplingRate).toFixed(0);
     el("sBefore").textContent = before.toExponential(2);
     el("sAfter").textContent = after.toExponential(2);
     el("sRate").textContent = `${(nTimes / meta.samplingRate / seconds).toFixed(0)}× realtime`;
+
     el("results").hidden = false;
     mark = performance.now();
     renderCharts();
-    const db = 10 * Math.log10(before / Math.max(after, 1e-300));
-    const removed = 100 * (1 - after / Math.max(before, 1e-300));
-    const weak = removed < 50;
-    el("atten").textContent =
-      `line power ${before.toExponential(2)} → ${after.toExponential(2)} · ` +
-      `${db.toFixed(1)} dB · ${removed.toFixed(removed > 99.9 ? 2 : 1)} % removed` +
-      (weak ? ` · little line noise found at ${line} Hz, so there is not much to remove` : "");
-    lap("charts");
-    renderProfile(stages, `${choice.path}, ${(nTimes / meta.samplingRate).toFixed(1)} MB input`);
-    el("results").hidden = false;
-    setStatus(`done in ${seconds.toFixed(2)} s (${choice.path})`);
+    lap("stageCharts");
+    renderProfile();
+    setStatus("done", { s: seconds.toFixed(2), path: choice.path });
+    el("profileBox").hidden = false;
   } catch (error) {
-    setStatus(`error: ${error.message}`);
+    el("status").textContent = `${t("error")}: ${error.message}`;
     console.error(error);
   } finally {
     el("run").disabled = false;
@@ -375,6 +412,41 @@ el("download").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+function renderProfile() {
+  const body = el("profile");
+  body.innerHTML = "";
+  if (!state.stages.length) return;
+  const merged = [];
+  const index = new Map();
+  for (const stage of state.stages) {
+    if (index.has(stage.key)) {
+      merged[index.get(stage.key)].ms += stage.ms;
+    } else {
+      index.set(stage.key, merged.length);
+      merged.push({ key: stage.key, ms: stage.ms });
+    }
+  }
+  const total = merged.reduce((a, s) => a + s.ms, 0);
+  for (const stage of merged) {
+    const tr = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = t(stage.key);
+    const ms = document.createElement("td");
+    ms.textContent = stage.ms.toFixed(1);
+    const share = document.createElement("td");
+    const pct = (100 * stage.ms) / total;
+    share.textContent = `${pct.toFixed(0)} %`;
+    tr.style.setProperty("--share", `${pct.toFixed(1)}%`);
+    tr.append(name, ms, share);
+    body.append(tr);
+  }
+  const tr = document.createElement("tr");
+  tr.className = "sum";
+  tr.innerHTML = `<td>${t("total")}</td><td>${total.toFixed(1)}</td><td>100 %</td>`;
+  body.append(tr);
+  el("profileNote").textContent = `${state.pathInfo ? state.pathInfo.path : ""}, ${state.meta ? state.meta.nChannels : ""} ch`;
+}
+
 function renderCharts() {
   const meta = state.meta;
   if (!meta || !state.clean || !state.before) return;
@@ -383,8 +455,8 @@ function renderCharts() {
   const after = state.clean[0];
   const cBefore = cssColor("--chart-before", "#8a94a6");
   const cAfter = cssColor("--chart-after", "#2f7d4f");
+  const cRaw = cssColor("--chart-raw", "#b5651d");
 
-  // the heading says "2 seconds", so show the first two seconds by default
   const excerpt = Math.min(before.length, Math.round(2 * sfreq));
   signalChart.setSeries(
     [
@@ -394,7 +466,6 @@ function renderCharts() {
     [0, excerpt / sfreq],
   );
 
-  const cRaw = cssColor("--chart-raw", "#b5651d");
   const a = spectrumDb(before);
   const b = spectrumDb(after);
   const fstep = sfreq / a.n;
@@ -407,10 +478,6 @@ function renderCharts() {
     ],
     [fstep, fMax],
   );
-}
-
-function redraw() {
-  renderCharts();
 }
 
 function detectLine(signal, sfreq) {
@@ -437,3 +504,5 @@ function linePower(signal, sfreq, f) {
   }
   return (re * re + im * im) / (signal.length * signal.length);
 }
+
+renderStatic();

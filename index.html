@@ -9,19 +9,20 @@
 <body>
 <header>
   <div class="wrap">
-    <h1 data-i18n="title">Line-noise removal in the browser</h1>
+    <h1 data-i18n="title">Line-noise removal for EEG, in the browser</h1>
     <p class="sub" data-i18n="sub"></p>
     <p class="sub small">
-      Unofficial demo of the regression method from
-      <a href="https://mne.tools">MNE-Python</a> and
+      <span data-i18n="unofficial"></span>
+      <a href="https://mne.tools">MNE-Python</a>
+      <span data-i18n="and"></span>
       <a href="https://github.com/cbrnr/mnextend">mnextend</a>.
-      Discussion:
+      <span data-i18n="discussion"></span>
       <a href="https://github.com/mne-tools/mne-python/issues/14392">mne#14392</a>,
       <a href="https://github.com/cbrnr/mnextend/pull/22">mnextend#22</a>.
     </p>
     <div class="bar">
-      <span id="device" class="pill">device: —</span>
-      <span id="path" class="pill">path: —</span>
+      <span id="device" class="pill">—</span>
+      <span id="path" class="pill">—</span>
       <span id="theme" class="pill theme" title="theme">◐</span>
       <span id="lang" class="pill lang">EN</span>
     </div>
@@ -31,7 +32,7 @@
 <main class="wrap">
   <section class="card">
     <div class="picker">
-      <select id="sampleSelect" aria-label="samples"></select>
+      <select id="sampleSelect" data-i18n-aria-label="samplesAria"></select>
       <button id="sampleLoad" data-i18n="load">Load</button>
     </div>
     <div class="picker">
@@ -57,29 +58,28 @@
     </div>
     <p id="atten" class="atten"></p>
     <h2 data-i18n="spectrum">Spectrum</h2>
-    <p class="hint" data-i18n="legend">grey: before, green: after</p>
+    <p class="hint" data-i18n="legend">orange line: before, green line: after</p>
     <canvas id="spectrum" height="260"></canvas>
     <h2 data-i18n="signal">Signal</h2>
-    <p class="hint">wheel to zoom, drag to pan, double click to reset</p>
-    <canvas id="signal" height="180"></canvas>
+    <p class="hint" data-i18n="hint">wheel to zoom, drag to pan, double click to reset</p>
+    <canvas id="signal" height="200"></canvas>
     <button id="download" data-i18n="download">Download cleaned</button>
     <details id="profileBox" class="profile" hidden>
-      <summary>profile</summary>
+      <summary data-i18n="profile">profile</summary>
       <p class="muted" id="profileNote"></p>
       <table>
-        <thead><tr><th>stage</th><th>ms</th><th>share</th></tr></thead>
+        <thead><tr>
+          <th data-i18n="stage">stage</th>
+          <th data-i18n="ms">ms</th>
+          <th data-i18n="share">share</th>
+        </tr></thead>
         <tbody id="profile"></tbody>
       </table>
     </details>
   </section>
 
   <p class="note" data-i18n="note"></p>
-  <p class="note small">
-    Unofficial demo. Same maths as
-    <a href="https://github.com/mne-tools/mne-python/issues/14392" rel="noopener">mne#14392</a>
-    and <a href="https://github.com/cbrnr/mnextend/pull/22" rel="noopener">mnextend#22</a>.
-    Built with <a href="https://github.com/numfast" rel="noopener">NumFast</a> tooling.
-  </p>
+  <p class="note small" data-i18n="footer"></p>
 </main>
 <script type="module" src="dist/app.js"></script>
 </body>
