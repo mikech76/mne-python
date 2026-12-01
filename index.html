@@ -12,7 +12,8 @@
     <h1 data-i18n="title">Line-noise removal in the browser</h1>
     <p class="sub" data-i18n="sub"></p>
     <div class="bar">
-      <span id="device" class="pill">GPU: —</span>
+      <span id="device" class="pill">device: —</span>
+      <span id="path" class="pill">path: —</span>
       <span id="theme" class="pill theme" title="theme">◐</span>
       <span id="lang" class="pill lang">EN</span>
     </div>
@@ -46,9 +47,11 @@
       <div><span data-i18n="lineAfter">line after</span><b id="sAfter">—</b></div>
       <div><span data-i18n="speed">rate</span><b id="sRate">—</b></div>
     </div>
+    <p id="atten" class="atten"></p>
     <h2 data-i18n="spectrum">Spectrum</h2>
     <canvas id="spectrum" height="260"></canvas>
     <h2 data-i18n="signal">Signal</h2>
+    <p class="hint">wheel to zoom, drag to pan, double click to reset</p>
     <canvas id="signal" height="180"></canvas>
     <button id="download" data-i18n="download">Download cleaned</button>
     <details id="profileBox" class="profile" hidden>

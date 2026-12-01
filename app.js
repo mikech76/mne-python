@@ -1,12 +1,20 @@
 import { parseEdf, readRecords } from "./lib/edf.js";
 import { notchRegression, notchRegressionGPU } from "./lib/notch.js";
 import { initGPU, makeRunnerSuite } from "./lib/gpu.js";
-import { drawSpectrum, drawSignal } from "./lib/chart.js";
+import { createChart, spectrumDb } from "./lib/chart.js";
 import { apply, pickLang } from "./lib/i18n.js";
 
 const el = (id) => document.getElementById(id);
-const state = { meta: null, clean: null, sfreq: 0, line: 60 };
+const state = { meta: null, clean: null, sfreq: 0, line: 60, before: null };
 const MAX_SECONDS = 2 * 3600;
+
+const spectrumChart = createChart(el("spectrum"), { xUnit: " Hz" });
+const signalChart = createChart(el("signal"), { xUnit: " s" });
+
+const cssColor = (name, fallback) => {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+};
 
 // ?path=cpu|gpu forces the path; otherwise a short benchmark decides
 const forced = new URLSearchParams(location.search).get("path");
@@ -46,7 +54,19 @@ let gpu = null;
 // a click right after load sees "no gpu" and silently uses the CPU
 const gpuReady = initGPU().then((g) => {
   gpu = g;
-  el("device").textContent = g ? `GPU: ${g.adapter}` : "GPU: not available";
+  const parts = [];
+  if (navigator.hardwareConcurrency) parts.push(`CPU ${navigator.hardwareConcurrency} threads`);
+  if (navigator.deviceMemory) parts.push(`${navigator.deviceMemory} GB RAM`);
+  if (g && g.info) {
+    const info = g.info;
+    const gpuBits = [info.vendor, info.architecture, info.device, info.description]
+      .filter(Boolean)
+      .join(" ");
+    if (gpuBits) parts.push(`GPU ${gpuBits}`);
+  } else {
+    parts.push("GPU not available");
+  }
+  el("device").textContent = parts.join(" · ");
   return g;
 });
 
@@ -137,7 +157,11 @@ el("urlLoad").onclick = async () => {
     const buffer = await fetchWithProgress(url, "loading");
     await useBuffer(buffer, url.split("/").pop() || "recording.edf");
   } catch (error) {
-    setStatus(`error: ${error.message} (the server must allow cross-origin requests)`);
+    setStatus(
+      `error: ${error.message}. The server probably blocks cross-origin requests: ` +
+        `download the file and choose it below, it is processed locally.`,
+    );
+    el("file").focus();
   } finally {
     el("urlLoad").disabled = false;
   }
@@ -288,7 +312,7 @@ el("run").onclick = async () => {
     const choiceMs = performance.now() - tChoice;
     if (choice.initMs) stages.push({ name: "device init (WebGPU)", ms: choice.initMs });
     stages.push({ name: "calibration", ms: choiceMs - (choice.initMs || 0) });
-    el("device").textContent = `${choice.path.toUpperCase()} (${choice.why})`;
+    el("path").textContent = `${choice.path.toUpperCase()} (${choice.why})`;
 
     setStatus(`computing… 0 %`);
     await new Promise((r) => setTimeout(r, 0));
@@ -316,10 +340,13 @@ el("run").onclick = async () => {
     el("sBefore").textContent = before.toExponential(2);
     el("sAfter").textContent = after.toExponential(2);
     el("sRate").textContent = `${(nTimes / meta.samplingRate / seconds).toFixed(0)}× realtime`;
-    const excerpt = Math.min(nTimes, Math.round(2 * meta.samplingRate));
     mark = performance.now();
-    drawSpectrum(el("spectrum"), channels[0], clean[0], meta.samplingRate, line);
-    drawSignal(el("signal"), channels[0].subarray(0, excerpt), clean[0].subarray(0, excerpt));
+    renderCharts();
+    const db = 10 * Math.log10(before / Math.max(after, 1e-300));
+    const removed = 100 * (1 - after / Math.max(before, 1e-300));
+    el("atten").textContent =
+      `line power ${before.toExponential(2)} → ${after.toExponential(2)} · ` +
+      `${db.toFixed(1)} dB · ${removed.toFixed(removed > 99.9 ? 2 : 1)} % removed`;
     lap("charts");
     renderProfile(stages, `${choice.path}, ${(nTimes / meta.samplingRate).toFixed(1)} MB input`);
     el("results").hidden = false;
@@ -345,12 +372,39 @@ el("download").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
-function redraw() {
+function renderCharts() {
   const meta = state.meta;
   if (!meta || !state.clean || !state.before) return;
-  const excerpt = Math.min(state.before.length, Math.round(2 * meta.samplingRate));
-  drawSpectrum(el("spectrum"), state.before, state.clean[0], meta.samplingRate, state.line);
-  drawSignal(el("signal"), state.before.subarray(0, excerpt), state.clean[0].subarray(0, excerpt));
+  const sfreq = meta.samplingRate;
+  const before = state.before;
+  const after = state.clean[0];
+  const cBefore = cssColor("--chart-before", "#8a94a6");
+  const cAfter = cssColor("--chart-after", "#2f7d4f");
+
+  signalChart.setSeries(
+    [
+      { y: before, start: 0, step: 1 / sfreq, color: cBefore, width: 1 },
+      { y: after, start: 0, step: 1 / sfreq, color: cAfter, width: 1.5 },
+    ],
+    [0, before.length / sfreq],
+  );
+
+  const a = spectrumDb(before);
+  const b = spectrumDb(after);
+  const fstep = sfreq / a.n;
+  const fMax = Math.min(sfreq / 2, state.line * 2.2);
+  const kMax = Math.max(2, Math.floor(fMax / sfreq * a.n));
+  spectrumChart.setSeries(
+    [
+      { y: a.mag.subarray(1, kMax), start: fstep, step: fstep, color: cBefore, width: 1 },
+      { y: b.mag.subarray(1, kMax), start: fstep, step: fstep, color: cAfter, width: 2 },
+    ],
+    [fstep, fMax],
+  );
+}
+
+function redraw() {
+  renderCharts();
 }
 
 function detectLine(signal, sfreq) {

@@ -93,3 +93,6 @@ canvas { width: 100%; display: block; background: var(--canvas); border-radius: 
 .picker select { min-width: 320px; }
 .picker input[type="url"] { min-width: 320px; flex: 1; }
 .picker button { margin-left: 0; }
+
+.atten { font-variant-numeric: tabular-nums; margin: 14px 0 0; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
