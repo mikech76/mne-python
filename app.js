@@ -8,8 +8,8 @@ const el = (id) => document.getElementById(id);
 const state = { meta: null, clean: null, sfreq: 0, line: 60, before: null };
 const MAX_SECONDS = 2 * 3600;
 
-const spectrumChart = createChart(el("spectrum"), { xUnit: " Hz" });
-const signalChart = createChart(el("signal"), { xUnit: " s" });
+const spectrumChart = createChart(el("spectrum"), { xUnit: " Hz", yDigits: 0 });
+const signalChart = createChart(el("signal"), { xUnit: " s", yScale: 1e6, yDigits: 0, yUnit: "µV" });
 
 const cssColor = (name, fallback) => {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -384,14 +384,17 @@ function renderCharts() {
   const cBefore = cssColor("--chart-before", "#8a94a6");
   const cAfter = cssColor("--chart-after", "#2f7d4f");
 
+  // the heading says "2 seconds", so show the first two seconds by default
+  const excerpt = Math.min(before.length, Math.round(2 * sfreq));
   signalChart.setSeries(
     [
-      { y: before, start: 0, step: 1 / sfreq, color: cBefore, width: 1 },
-      { y: after, start: 0, step: 1 / sfreq, color: cAfter, width: 1.5 },
+      { y: before.subarray(0, excerpt), start: 0, step: 1 / sfreq, color: cBefore, width: 1, alpha: 0.7 },
+      { y: after.subarray(0, excerpt), start: 0, step: 1 / sfreq, color: cAfter, width: 1.2 },
     ],
-    [0, before.length / sfreq],
+    [0, excerpt / sfreq],
   );
 
+  const cRaw = cssColor("--chart-raw", "#b5651d");
   const a = spectrumDb(before);
   const b = spectrumDb(after);
   const fstep = sfreq / a.n;
@@ -399,8 +402,8 @@ function renderCharts() {
   const kMax = Math.max(2, Math.floor(fMax / sfreq * a.n));
   spectrumChart.setSeries(
     [
-      { y: a.mag.subarray(1, kMax), start: fstep, step: fstep, color: cBefore, width: 1 },
-      { y: b.mag.subarray(1, kMax), start: fstep, step: fstep, color: cAfter, width: 2 },
+      { y: a.mag.subarray(1, kMax), start: fstep, step: fstep, color: cRaw, width: 1.2, alpha: 0.9 },
+      { y: b.mag.subarray(1, kMax), start: fstep, step: fstep, color: cAfter, width: 1.4 },
     ],
     [fstep, fMax],
   );

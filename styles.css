@@ -9,6 +9,7 @@
   --button: #fff;
   --bar: rgba(47, 125, 79, 0.16);
   --chart-before: #8a94a6;
+  --chart-raw: #b5651d;
   --chart-after: #2f7d4f;
 }
 
@@ -23,6 +24,7 @@
   --button: #1c222a;
   --bar: rgba(70, 160, 106, 0.3);
   --chart-before: #7f8b9c;
+  --chart-raw: #d98650;
   --chart-after: #4fbf7f;
 }
 
