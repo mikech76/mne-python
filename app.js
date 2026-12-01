@@ -123,15 +123,22 @@ async function readChannels(buffer, meta) {
 // Short benchmark on the first minute of the real data: the same windows are
 // processed on both paths and the faster one is used for the whole file.
 async function choosePath(channels, sfreq, line) {
+  if (forced === "cpu") return { path: "cpu", why: "forced", initMs: 0 };
+
+  // short files are faster on the CPU and should not wait for the adapter
+  const duration = channels[0].length / sfreq;
+  if (duration < 120) return { path: "cpu", why: "short file", initMs: 0 };
+
+  const tInit = performance.now();
   await gpuReady;
-  if (forced === "cpu") return { path: "cpu", why: "forced" };
-  if (!gpu) return { path: "cpu", why: "no gpu" };
-  if (forced === "gpu") return { path: "gpu", why: "forced" };
+  const initMs = performance.now() - tInit;
+  if (!gpu) return { path: "cpu", why: "no gpu", initMs };
+  if (forced === "gpu") return { path: "gpu", why: "forced", initMs };
 
   // a short file is faster on the CPU anyway: the benchmark would cost more
   // than the work it is trying to save
   const duration = channels[0].length / sfreq;
-  if (duration < 120) return { path: "cpu", why: "short file" };
+  if (duration < 120) return { path: "cpu", why: "short file", initMs };
   const probe = Math.min(channels[0].length, Math.round(sfreq * 120));
 
   const slice = channels.map((ch) => ch.subarray(0, probe));
@@ -146,6 +153,7 @@ async function choosePath(channels, sfreq, line) {
   return {
     path: gpuMs < cpuMs ? "gpu" : "cpu",
     why: `probe ${Math.round(cpuMs)} ms cpu vs ${Math.round(gpuMs)} ms gpu`,
+    initMs,
   };
 }
 
@@ -182,8 +190,11 @@ el("run").onclick = async () => {
 
     setStatus(`choosing path…`);
     await new Promise((r) => setTimeout(r, 0));
+    const tChoice = performance.now();
     const choice = await choosePath(channels, meta.samplingRate, line);
-    lap("calibration");
+    const choiceMs = performance.now() - tChoice;
+    if (choice.initMs) stages.push({ name: "device init (WebGPU)", ms: choice.initMs });
+    stages.push({ name: "calibration", ms: choiceMs - (choice.initMs || 0) });
     el("device").textContent = `${choice.path.toUpperCase()} (${choice.why})`;
 
     setStatus(`computing… 0 %`);
